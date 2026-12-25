@@ -60,7 +60,7 @@ OPENWEATHER_API_KEY=your_api_key
 uv run weather-app
 ```
 
-検索履歴は、起動したフォルダの `weather.db` に保存されます。
+検索履歴は `weather.db` に、ログは日ごとに `logs/` に、どちらも起動したフォルダに保存されます。APIキーはログに出力しません。
 
 ## テストと静的解析
 

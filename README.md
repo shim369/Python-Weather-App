@@ -60,7 +60,7 @@ Start the app:
 uv run weather-app
 ```
 
-The search history is saved to `weather.db` in the folder you start the app from.
+The search history is saved to `weather.db` and daily logs to `logs/`, both in the folder you start the app from. The API key is never written to the logs.
 
 ## Tests and checks
 
