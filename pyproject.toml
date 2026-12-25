@@ -3,18 +3,18 @@ name = "python-weather-app"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
-requires-python = ">=3.13"
+requires-python = ">=3.15"
 dependencies = [
-    "customtkinter>=5.2.2",
-    "httpx>=0.28.1",
-    "python-dotenv>=1.2.2",
+    "customtkinter>=6.0.0",
+    "httpx>=0.29.0",
+    "python-dotenv>=1.2.4",
 ]
 
 [dependency-groups]
 dev = [
-    "mypy>=2.1.0",
-    "pytest>=9.1.1",
-    "ruff>=0.15.18",
+    "mypy>=2.5.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
 ]
 
 [build-system]
@@ -28,7 +28,7 @@ weather-app = "weather_app.main:main"
 packages = ["src/weather_app"]
 
 [tool.mypy]
-python_version = "3.12"
+python_version = "3.15"
 strict = true
 mypy_path = "src"
 ignore_missing_imports = true

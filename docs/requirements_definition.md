@@ -88,7 +88,7 @@
 
 ### 開発環境
 
-* Python 3.13
+* Python 3.15
 * uv
 * VSCode
 * GitHub
