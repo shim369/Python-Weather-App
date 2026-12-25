@@ -1,16 +1,15 @@
 import sqlite3
-from typing import Optional
 from datetime import datetime
-from weather_app.models.weather import Weather
-from weather_app.utils.logger import get_logger
-from weather_app.utils.decorators import time_logger, action_logger
 
+from weather_app.models.weather import Weather
+from weather_app.utils.decorators import action_logger, time_logger
+from weather_app.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
 class WeatherRepository:
 
-    def __init__(self, db_name: str = "weather.db", conn: Optional[sqlite3.Connection] = None) -> None:
+    def __init__(self, db_name: str = "weather.db", conn: sqlite3.Connection | None = None) -> None:
         self.db_name = db_name
         # もし外から conn（接続）が渡されてきたらそれを使い、なければ None
         self._shared_conn = conn

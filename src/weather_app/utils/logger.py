@@ -21,7 +21,7 @@ def setup_logger() -> None:
         ]
     )
 
-    logging.info("ロガーを初期化しました.")
+    get_logger(__name__).info("ロガーを初期化しました.")
 
 
 def get_logger(name: str) -> logging.Logger:

@@ -1,7 +1,8 @@
 import customtkinter as ctk
+
+from weather_app.database.weather_repository import WeatherRepository
 from weather_app.models.weather import Weather
 from weather_app.services.weather_service import WeatherService
-from weather_app.database.weather_repository import WeatherRepository
 
 # テーマの設定
 ctk.set_appearance_mode("System")

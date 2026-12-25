@@ -1,11 +1,12 @@
-import httpx
 import os
-from dotenv import load_dotenv
 from datetime import datetime
 from zoneinfo import ZoneInfo
+
+import httpx
+from dotenv import load_dotenv
+
 from weather_app.models.weather import Weather
 from weather_app.utils.logger import get_logger
-
 
 load_dotenv()
 logger = get_logger(__name__)

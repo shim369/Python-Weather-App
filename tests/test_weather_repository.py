@@ -1,13 +1,16 @@
-import pytest
 import sqlite3
 from collections.abc import Generator
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from weather_app.models.weather import Weather
+
+import pytest
+
 from weather_app.database.weather_repository import WeatherRepository
+from weather_app.models.weather import Weather
+
 
 @pytest.fixture
-def db_repo() -> Generator[WeatherRepository, None, None]:
+def db_repo() -> Generator[WeatherRepository]:
     # 1. 接続を1つだけ作る（これでメモリ上に1つの宇宙が固定される）
     conn = sqlite3.connect(":memory:")
 

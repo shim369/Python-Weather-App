@@ -1,6 +1,8 @@
 from typing import Any
 from unittest.mock import patch
+
 from weather_app.services.weather_service import WeatherService
+
 
 @patch("weather_app.services.weather_service.httpx.get")
 def test_fetch_weather_success(mock_get: Any) -> None:
