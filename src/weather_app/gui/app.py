@@ -1,15 +1,25 @@
+import tkinter as tk
+from concurrent.futures import Future, ThreadPoolExecutor
+from functools import partial
+
 import customtkinter as ctk
 
 from weather_app.database.weather_repository import WeatherRepository
+from weather_app.gui import theme
+from weather_app.gui.labels import city_label, fetched_at_label, temperature_label
+from weather_app.gui.sky_window import SkyWindow
+from weather_app.models.condition import Condition
 from weather_app.models.weather import Weather
 from weather_app.services.weather_service import WeatherService
 
-# テーマの設定
-ctk.set_appearance_mode("System")
-ctk.set_default_color_theme("blue")
+# 壁の色が決まっているデザインなので、OSのダークモードには追従しない
+ctk.set_appearance_mode("light")
+
+HISTORY_LIMIT = 30
+TITLE_WIDTH = 330
 
 
-class WeatherApp(ctk.CTk): # type: ignore[misc]
+class WeatherApp(ctk.CTk):  # type: ignore[misc]
 
     def __init__(
         self,
@@ -17,129 +27,226 @@ class WeatherApp(ctk.CTk): # type: ignore[misc]
         weather_repository: WeatherRepository,
     ) -> None:
         """初期化メソッド。外からサービスとリポジトリを安全に注入する（Ch4, Ch5）"""
-        super().__init__()
+        super().__init__(fg_color=theme.WALL)
 
         # 注入されたインスタンスを保持
         self.weather_service = weather_service
         self.weather_repository = weather_repository
 
+        # 通信中も雨や雪が止まらないよう、API呼び出しは別スレッドで行う
+        self._executor = ThreadPoolExecutor(max_workers=1)
+        self._current: Weather | None = None
+        self._histories: list[Weather] = []
+        self._scale: float = ctk.ScalingTracker.get_widget_scaling(self)
+
         self.title("Python Weather App")
-        self.geometry("800x800")
-
-        # ----------------------------------------------------
-        # 1. 画面全体のグリッド（引き伸ばし）設定
-        # ----------------------------------------------------
+        self.geometry("1080x760")
+        self.minsize(900, 680)
         self.grid_columnconfigure(1, weight=1)
-        self.grid_rowconfigure(0, weight=2)
-        self.grid_rowconfigure(1, weight=1)
+        self.grid_rowconfigure(0, weight=1)
 
-        # ----------------------------------------------------
-        # 2. 左側のフィールド（操作エリア / サイドバー）
-        # ----------------------------------------------------
-        left_frame = ctk.CTkFrame(master=self, width=220, corner_radius=10)
-        left_frame.grid(row=0, column=0, padx=(10, 5), pady=(10, 5), sticky="nsew")
-        left_frame.grid_propagate(False)
+        self._build_info()
+        self._build_window()
+        self._build_history()
 
-        label_title = ctk.CTkLabel(
-            master=left_frame, text="天気検索", font=ctk.CTkFont(size=14, weight="bold")
-        )
-        label_title.pack(padx=20, pady=15)
-
-        self.entry = ctk.CTkEntry(
-            master=left_frame, placeholder_text="都市名を入力...", width=160
-        )
-        self.entry.pack(padx=20, pady=10)
-
-        button = ctk.CTkButton(
-            master=left_frame,
-            text="検索",
-            command=self._on_search_clicked,
-            width=160,
-        )
-        button.pack(padx=20, pady=10)
-
-        # ----------------------------------------------------
-        # 3. 右側のフィールド（結果表示エリア / メイン）
-        # ----------------------------------------------------
-        right_frame = ctk.CTkFrame(master=self, corner_radius=10)
-        right_frame.grid(row=0, column=1, padx=(5, 10), pady=(10, 5), sticky="nsew")
-
-        label_right_title = ctk.CTkLabel(
-            master=right_frame, text="検索結果", font=ctk.CTkFont(size=14, weight="bold")
-        )
-        label_right_title.pack(padx=20, pady=15)
-
-        self.result_label = ctk.CTkLabel(
-            master=right_frame,
-            text="ここに結果が表示されます",
-            font=ctk.CTkFont(size=14, weight="normal"),
-            justify="left",
-        )
-        self.result_label.pack(pady=40, padx=20)
-
-        # ----------------------------------------------------
-        # 4. 一番下のフィールド（履歴表示エリア）
-        # ----------------------------------------------------
-        history_frame = ctk.CTkScrollableFrame(master=self, corner_radius=10)
-        history_frame.grid(row=1, column=0, columnspan=2, padx=10, pady=(5, 10), sticky="nsew")
-
-        history_title = ctk.CTkLabel(
-            master=history_frame,
-            text="検索履歴",
-            font=ctk.CTkFont(size=14, weight="bold")
-        )
-        history_title.pack(fill="x", padx=10, pady=(5, 10))
-
-        self.history_label = ctk.CTkLabel(
-            master=history_frame,
-            text="まだ履歴はありません",
-            font=ctk.CTkFont(size=13, weight="normal"),
-            justify="left",
-            anchor="w"
-        )
-        self.history_label.pack(fill="x", padx=10, pady=(5, 10))
-
-        # その都度生成せず、注入された self.weather_repository から取得
-        self._refresh_history_display()
-
-    def _refresh_history_display(self) -> None:
-        """データベースから最新の履歴を読み込んで画面に反映する内部メソッド"""
-        histories = self.weather_repository.get_all_history()
-
-        if not histories:
-            self.history_label.configure(text="まだ履歴はありません")
+        self._histories = self._load_histories()
+        if self._histories:
+            self._show(self._histories[0])
         else:
-            history_text = "".join(
-                f"[{weather.fetched_at:%H:%M:%S}] "
-                f"{weather.city}: {weather.temperature}℃\n"
-                for weather in histories
-            )
-            self.history_label.configure(text=history_text)
+            self._refresh_history()
 
+    # ----------------------------------------------------
+    # 画面の組み立て
+    # ----------------------------------------------------
+    def _build_info(self) -> None:
+        """左上: 検索欄と、いま窓に映っている街の天気"""
+        info = ctk.CTkFrame(self, fg_color="transparent", width=TITLE_WIDTH)
+        info.grid(row=0, column=0, padx=(48, 20), pady=(48, 0), sticky="nw")
+
+        search = ctk.CTkFrame(info, fg_color=theme.FRAME, corner_radius=4)
+        search.pack(anchor="w")
+        self.entry = ctk.CTkEntry(
+            search, width=226, height=54, border_width=0, corner_radius=4,
+            fg_color=theme.FRAME, text_color=theme.INK,
+            placeholder_text="都市名を入力", placeholder_text_color=theme.PLACEHOLDER,
+            font=self._font(17),
+        )
+        self.entry.pack(side="left", padx=(6, 0))
+        self.entry.bind("<Return>", lambda _event: self._on_search_clicked())
+        self.button = ctk.CTkButton(
+            search, text="検索", width=84, height=54, corner_radius=4,
+            fg_color=theme.INK, hover_color=theme.INK_HOVER,
+            text_color=theme.FRAME, text_color_disabled=theme.FRAME,
+            font=self._font(17, bold=True), command=self._on_search_clicked,
+        )
+        self.button.pack(side="left")
+
+        self.message_label = self._label(info, 14, bold=True, wraplength=TITLE_WIDTH - 30)
+        self.message_label.pack(anchor="w", pady=(8, 0))
+
+        self.title_label = self._label(info, 46, bold=True, wraplength=TITLE_WIDTH)
+        self.title_label.configure(text="見たい空は\nどの街?")
+        self.title_label.pack(anchor="w", pady=(12, 0))
+
+        temperature = ctk.CTkFrame(info, fg_color="transparent")
+        temperature.pack(anchor="w")
+        self.temperature_label = self._label(temperature, 118, bold=True)
+        self.temperature_label.pack(side="left")
+        self.unit_label = self._label(temperature, 40, bold=True)
+        self.unit_label.pack(side="left", anchor="n", padx=(6, 0), pady=(24, 0))
+
+        self.detail_label = self._label(info, 21, bold=True)
+        self.detail_label.pack(anchor="w")
+        self.fetched_label = self._label(info, 15)
+        self.fetched_label.pack(anchor="w", pady=(8, 0))
+
+    def _build_window(self) -> None:
+        """右上: 天気が映る大きな窓"""
+        self.sky_window = SkyWindow(
+            self, Condition.CLEAR, width=self._px(620), height=self._px(440),
+            background=theme.WALL, scenic=True, scale=self._scale,
+        )
+        self.sky_window.grid(
+            row=0, column=1, sticky="nsew",
+            padx=(0, self._px(32)), pady=(self._px(40), self._px(28)),
+        )
+
+    def _build_history(self) -> None:
+        """下: 検索履歴を小さな窓で並べる"""
+        lower = ctk.CTkFrame(self, fg_color=theme.WALL_LOWER, corner_radius=0)
+        lower.grid(row=1, column=0, columnspan=2, sticky="ew")
+        heading = self._label(lower, 17, bold=True)
+        heading.configure(text="これまでに見た窓")
+        heading.pack(anchor="w", padx=48, pady=(16, 6))
+
+        self.history_frame = ctk.CTkScrollableFrame(
+            lower, orientation="horizontal", height=150, corner_radius=0,
+            fg_color=theme.WALL_LOWER,
+            scrollbar_button_color=theme.SILL, scrollbar_button_hover_color=theme.INK,
+        )
+        self.history_frame.pack(fill="x", padx=(36, 0), pady=(0, 8))
+
+    # ----------------------------------------------------
+    # 表示の更新
+    # ----------------------------------------------------
+    def _load_histories(self) -> list[Weather]:
+        """データベースから最新の履歴を読み込む"""
+        return (self.weather_repository.get_all_history() or [])[:HISTORY_LIMIT]
+
+    def _show(self, weather: Weather) -> None:
+        """指定した天気を大きな窓に映す（検索結果・履歴のどちらでも使う）"""
+        self._current = weather
+        condition = Condition.from_description(weather.description)
+        fahrenheit = Weather.celsius_to_fahrenheit(weather.temperature)
+        title = f"{city_label(weather.city)}は{condition}"
+
+        # 長い都市名は文字を小さくして、左側の幅に収める
+        size = 46 if len(title) <= 7 else 34 if len(title) <= 9 else 26
+        self.title_label.configure(text=title, font=self._font(size, bold=True))
+        self.temperature_label.configure(text=temperature_label(weather.temperature))
+        self.unit_label.configure(text="℃")
+        self.detail_label.configure(text=f"{temperature_label(fahrenheit)}℉   湿度 {weather.humidity}%")
+        self.fetched_label.configure(text=fetched_at_label(weather.fetched_at))
+        self.message_label.configure(text="")
+
+        self.sky_window.show(condition, weather.city)
+        self._refresh_history()
+
+    def _refresh_history(self) -> None:
+        """履歴の小さな窓を並べ直す"""
+        for child in self.history_frame.winfo_children():
+            child.destroy()
+
+        if not self._histories:
+            empty = self._label(self.history_frame, 15)
+            empty.configure(text="検索した街の窓が、ここに並びます")
+            empty.pack(anchor="w", padx=12, pady=8)
+            return
+
+        for weather in self._histories:
+            self._add_history_window(weather)
+
+    def _add_history_window(self, weather: Weather) -> None:
+        item = ctk.CTkFrame(self.history_frame, fg_color="transparent")
+        item.pack(side="left", padx=(6, 14), anchor="n")
+
+        window = SkyWindow(
+            item, Condition.from_description(weather.description),
+            width=self._px(180), height=self._px(106), background=theme.WALL_LOWER,
+            city=weather.city, selected=weather == self._current, scale=self._scale,
+        )
+        window.pack()
+
+        caption = ctk.CTkFrame(item, fg_color="transparent")
+        caption.pack(fill="x", padx=6, pady=(4, 0))
+        temperature = self._label(caption, 15, bold=True)
+        temperature.configure(text=f"{temperature_label(weather.temperature)}℃")
+        temperature.pack(side="right")
+        name = city_label(weather.city)
+        city = self._label(caption, 15, bold=True)
+        city.configure(text=name if len(name) <= 10 else f"{name[:9]}…")
+        city.pack(side="left")
+
+        for widget in (window, city, temperature):
+            widget.configure(cursor="hand2")
+            widget.bind("<Button-1>", partial(self._on_history_clicked, weather))
+
+    def _on_history_clicked(self, weather: Weather, _event: object) -> None:
+        self._show(weather)
+
+    # ----------------------------------------------------
+    # 検索
+    # ----------------------------------------------------
     def _on_search_clicked(self) -> None:
         """検索ボタンが押された時の処理（ビジネスロジックの呼び出し）"""
+        if self.button.cget("state") == "disabled":
+            return
+
+        city = self.entry.get().strip()
+        if not city:
+            self.message_label.configure(text="都市名を入力してください")
+            return
+
+        self.button.configure(state="disabled", text="検索中")
+        self.message_label.configure(text="")
+        future = self._executor.submit(self.weather_service.fetch_weather, city)
+        self.after(50, self._wait_for_result, future)
+
+    def _wait_for_result(self, future: Future[Weather]) -> None:
+        if not future.done():
+            self.after(50, self._wait_for_result, future)
+            return
+
+        self.button.configure(state="normal", text="検索")
         try:
-            input_city = self.entry.get().strip() or "未入力"
-
-            # 注入されたインスタンスを使ってAPI取得と保存を行う
-            result = self.weather_service.fetch_weather(input_city)
-            self.weather_repository.save_history(result)
-
-            fahrenheit_val = Weather.celsius_to_fahrenheit(result.temperature)
-
-            # 検索結果の更新
-            display_text = (
-                f"検索した都市: {input_city}\n\n"
-                f"都市: {result.city}\n"
-                f"天気: {result.description}\n"
-                f"気温: {result.temperature}℃ ({fahrenheit_val:.1f}℉)\n"
-                f"湿度: {result.humidity}%"
-            )
-            self.result_label.configure(text=display_text)
-
-            # 履歴表示の更新（DBの最新状態から再描画する形に洗練）
-            self._refresh_history_display()
-
+            result = future.result()
         except RuntimeError as e:
-            error_text = f"エラーが発生しました\n\n{e}\n\n都市名が正しいか確認してください。"
-            self.result_label.configure(text=error_text)
+            # いま映っている窓は残したまま、検索欄の下に理由を出す
+            self.message_label.configure(text=str(e))
+            return
+
+        self.weather_repository.save_history(result)
+        self._histories = self._load_histories()
+        self.history_frame._parent_canvas.xview_moveto(0)
+        self._show(result)
+
+    def destroy(self) -> None:
+        self._executor.shutdown(wait=False, cancel_futures=True)
+        super().destroy()
+
+    # ----------------------------------------------------
+    # 部品
+    # ----------------------------------------------------
+    def _px(self, value: int) -> int:
+        """高DPI環境のCustomTkinterの拡大率に、素のCanvasの大きさを合わせる"""
+        return round(value * self._scale)
+
+    @staticmethod
+    def _font(size: int, bold: bool = False) -> ctk.CTkFont:
+        return ctk.CTkFont(family=theme.FONT_FAMILY, size=size, weight="bold" if bold else "normal")
+
+    def _label(self, master: tk.Misc, size: int, bold: bool = False, wraplength: int = 0) -> ctk.CTkLabel:
+        return ctk.CTkLabel(
+            master, text="", text_color=theme.INK, font=self._font(size, bold),
+            justify="left", anchor="w", wraplength=wraplength, height=0,
+        )
