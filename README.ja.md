@@ -2,7 +2,7 @@
 
 [English](README.md) | **日本語**
 
-![メイン画面: 猫が座る大きな窓に、雨の東京が映っている](docs/images/main.png)
+![メイン画面: 猫が座る大きな窓に、雨の東京が映っている](docs/images/ja/main.png)
 
 現在の天気を「窓の外の景色」として表示する、PythonとCustomTkinterのデスクトップアプリです。
 都市を検索すると、その街の空が大きな窓に映り、雨や雪の日は実際に降ります。過去に検索した街は下に小さな窓として並び、クリックするともう一度大きな窓で見られます。
@@ -15,11 +15,12 @@
 
 | 晴れ | 雪 | 雷雨 |
 |---|---|---|
-| ![晴れの那覇](docs/images/clear.png) | ![雪の札幌](docs/images/snow.png) | ![雷雨のバンコク](docs/images/thunder.png) |
+| ![晴れの那覇](docs/images/ja/clear.png) | ![雪の札幌](docs/images/ja/snow.png) | ![雷雨のバンコク](docs/images/ja/thunder.png) |
 
 ## 主な機能
 
-- 都市名で現在の天気を検索（OpenWeather API）
+- 都市名で現在の天気を検索（OpenWeather API）。英語のほか、主要65都市は日本語でも検索可能
+- 画面の英語・日本語の切り替え（初期設定は英語）。選んだ言語は次回の起動時にも引き継ぐ
 - 晴れ・くもり・雨・雪・雷雨・霧の6種類の景色と、雨・雪のアニメーション
 - 気温（摂氏・華氏）、湿度、取得日時の表示
 - 検索履歴をSQLiteに保存し、最新30件を小さな窓で一覧表示
@@ -60,7 +61,7 @@ cp .env.example .env
 uv run weather-app
 ```
 
-検索履歴は `weather.db` に、ログは日ごとに `logs/` に、どちらも起動したフォルダに保存されます。APIキーはログに出力しません。
+検索履歴と言語の設定は `weather.db` に、ログは日ごとに `logs/` に、どちらも起動したフォルダに保存されます。APIキーはログに出力しません。
 
 ## テストと静的解析
 
@@ -82,7 +83,8 @@ src/weather_app/
 ├── gui/
 │   ├── app.py                   # メイン画面
 │   ├── sky_window.py            # 窓の景色の描画とアニメーション
-│   ├── labels.py                # 画面に表示する文字列
+│   ├── i18n.py                  # 英語と日本語の画面の文言
+│   ├── labels.py                # 都市名・気温・日時の表示
 │   └── theme.py                 # 色とフォント
 ├── models/
 │   ├── weather.py               # 天気情報1件
