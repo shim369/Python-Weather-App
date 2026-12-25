@@ -1,264 +1,116 @@
 # Python Weather App
 
-Python学習およびポートフォリオ作成を目的として開発した、GUIベースの天気情報取得アプリケーションです。
+**English** | [日本語](README.ja.md)
 
-Python3エンジニア認定実践試験の学習範囲を、外部API・GUI・データベースを利用した実践的なアプリケーション開発を通して体系的に学ぶことを目的として作成しました。
+![Main window: rain over Tokyo, seen through a large window with a cat on the sill](docs/images/main.png)
 
----
+A desktop app that shows the current weather as the view from a window, built with Python and CustomTkinter.
+Search for a city and its sky appears in the large window. Rain and snow actually fall. Cities you searched before line up below as small windows, and clicking one brings it back to the large window.
 
-## 概要
-
-OpenWeather APIから取得した天気情報をGUI上で表示するデスクトップアプリケーションです。
-
-API通信、JSON解析、SQLiteによる検索履歴管理、ログ出力、GitHub ActionsによるCI環境を実装しています。
-
-また、CustomTkinterによるモダンなGUI、責務分離（Service・Repository）、依存性注入（DI）を採用し、保守性・拡張性を意識した設計を行いました。
-
----
-
-## 主な機能
-
-* 都市名による天気検索
-* OpenWeather APIとのHTTP通信
-* JSONレスポンス解析
-* 現在の気温・湿度・天気情報表示
-* 摂氏・華氏変換表示
-* SQLiteによる検索履歴保存
-* 検索履歴一覧表示
-* datetime・zoneinfoによる取得日時管理
-* loggingによるログ出力
-* デコレータによる処理時間計測・操作ログ出力
-* Dependency Injection（DI）
-* RepositoryパターンによるDB管理
-* GitHub ActionsによるCI
-
----
+I built it to practise what the **Python 3 エンジニア認定実践試験** (a Japanese certification exam for Python engineers) covers, using a real API, a GUI and a database. The app's interface is in Japanese.
 
 ## Screenshots
 
-### Main Window
+The weather shown is sample data.
 
-![Python Weather App](docs/images/main.png)
+| Clear | Snow | Thunderstorm |
+|---|---|---|
+| ![Clear sky over Naha](docs/images/clear.png) | ![Snow over Sapporo](docs/images/snow.png) | ![Thunderstorm over Bangkok](docs/images/thunder.png) |
 
----
+## Features
 
-## 使用技術
+- Search the current weather by city name (OpenWeather API)
+- Six window scenes: clear, cloudy, rain, snow, thunderstorm and fog, with animated rain and snow
+- Temperature in Celsius and Fahrenheit, humidity, and the time the data was fetched
+- Search history saved in SQLite, with the latest 30 shown as small windows
+- API calls run on a separate thread, so the animation keeps moving during a search
+- Everything in the window is drawn with Canvas shapes, with no image files
 
-| 分類                    | 技術             |
-| --------------------- | -------------- |
-| Language              | Python 3.13    |
-| Package Management    | uv             |
-| GUI                   | CustomTkinter  |
-| HTTP Client           | httpx          |
-| Database              | SQLite3        |
-| Environment Variables | python-dotenv  |
-| Testing               | Pytest         |
-| Linter                | Ruff           |
-| Type Check            | Mypy           |
-| CI/CD                 | GitHub Actions |
+## Tech stack
 
----
+| | Stack |
+|---|---|
+| Language | Python 3.15 |
+| GUI | CustomTkinter 6 / Tkinter Canvas |
+| HTTP client | httpx |
+| Database | SQLite (`sqlite3`) |
+| Settings | python-dotenv |
+| Package manager | uv |
+| Quality | pytest / Ruff / mypy (strict) / GitHub Actions |
 
-## ディレクトリ構成
+## Getting started
 
-```text
-weather_app/
-├── database/
-│   └── weather_repository.py
-├── gui/
-│   └── app.py
-├── models/
-│   └── weather.py
-├── services/
-│   └── weather_service.py
-├── utils/
-│   ├── decorators.py
-│   └── logger.py
-└── main.py
-
-tests/
-├── test_weather.py
-├── test_weather_repository.py
-└── test_weather_service.py
-
-logs/
-```
-
----
-
-## 前提環境
-
-* Python 3.13以上
-* uv
-* OpenWeather API Key
-
-uvがインストールされていない場合は以下を実行してください。
+You need [uv](https://docs.astral.sh/uv/) and an [OpenWeather](https://openweathermap.org/api) API key.
 
 ```bash
-pip install uv
-```
-
----
-
-## インストール
-
-```bash
-git clone <repository-url>
+git clone https://github.com/shim369/Python-Weather-App.git
 cd Python-Weather-App
-
 uv sync
 ```
 
----
-
-## 環境変数
-
-プロジェクトルートに `.env` ファイルを作成してください。
+Create a `.env` file in the project root:
 
 ```env
 OPENWEATHER_API_KEY=your_api_key
 ```
 
----
-
-## 起動方法
+Start the app:
 
 ```bash
-uv run python -m weather_app.main
+uv run weather-app
 ```
 
----
+The search history is saved to `weather.db` in the folder you start the app from.
 
-## 品質管理・テスト
-
-### テスト実行
-
-```bash
-uv run pytest
-```
-
-### Ruff
+## Tests and checks
 
 ```bash
 uv run ruff check .
-```
-
-### Mypy
-
-```bash
 uv run mypy .
+uv run pytest
+uv run pytest --doctest-modules src   # examples in docstrings
 ```
 
----
+The tests mock the API, so they make no network calls, but `OPENWEATHER_API_KEY` must be set to some value.
+GitHub Actions runs Ruff, mypy and pytest on every push and pull request to `main`.
 
-## GitHub Actions (CI)
+## Project structure
 
-GitHub Actionsを利用したCIパイプラインを構築しています。
-
-ジョブを以下の2段階に分離し、静的解析に成功した場合のみテストを実行する構成としています。
-
-### 1. Lint Job
-
-* Ruff
-* Mypy
-
-### 2. Test Job
-
-* Pytest
-
-```yaml
-test:
-  needs: lint
+```text
+src/weather_app/
+├── main.py                      # entry point; wires up the dependencies
+├── gui/
+│   ├── app.py                   # main window
+│   ├── sky_window.py            # draws and animates the window view
+│   ├── labels.py                # text shown on screen
+│   └── theme.py                 # colors and font
+├── models/
+│   ├── weather.py               # one weather record
+│   └── condition.py             # API description → scene to draw
+├── services/
+│   └── weather_service.py       # OpenWeather API client
+├── database/
+│   └── weather_repository.py    # search history in SQLite
+└── utils/                       # logging and decorators
+tests/
+docs/                            # design documents (Japanese)
 ```
 
-上記により、Lintエラーが発生した場合は不要なテスト実行をスキップできます。
+`WeatherService` and `WeatherRepository` are passed into the GUI class (dependency injection), which keeps the API, database and screen code separate.
 
----
+## What I practised
 
-## テスト内容
+- **Python:** dataclass, enum, datetime / zoneinfo, type hints, exception handling, decorators (`functools.wraps`), logging
+- **Design:** dependency injection, the repository pattern, separation of concerns
+- **Testing:** pytest, doctest, `unittest.mock`, in-memory SQLite
 
-### Weatherモデル
+## Ideas for later
 
-* Weatherオブジェクト生成
-* 摂氏→華氏変換
-* datetime管理
-* doctest
-
-### WeatherService
-
-* API通信
-* JSON解析
-* エラー処理
-* unittest.mockによるAPIモック
-
-### WeatherRepository
-
-* SQLite保存
-* SQLite読込
-* インメモリSQLiteテスト
-* Repository動作確認
-
-### 異常系
-
-* API通信失敗
-* HTTPステータスエラー
-* データベースエラー
-* 不正入力時の動作確認
-
----
-
-## 学習テーマ
-
-本プロジェクトでは以下の技術要素を重点的に学習・実践しました。
-
-### Python基礎
-
-* dataclass
-* datetime
-* zoneinfo
-* JSON
-* SQLite3
-* pathlib
-* 例外処理
-
-### 実践機能
-
-* HTTP API通信（httpx）
-* CustomTkinter
-* logging
-* デコレータ
-* functools.wraps
-* *args / **kwargs
-* デコレータ適用順
-* 型ヒント
-* Dependency Injection（DI）
-* Repositoryパターン
-
-### 開発プロセス
-
-* pytest
-* doctest
-* unittest.mock
-* GitHub Actions
-* Ruff
-* Mypy
-* リファクタリング
-* 責務分離
-
----
-
-## 今後の改善案
-
-* pytest-covによるカバレッジ測定
-* 非同期API通信（async/await）
-* 天気アイコン表示
-* 5日間天気予報対応
-* お気に入り都市登録
-* Docker対応
-* パッケージ化（PyPI公開）
-
----
+- Test coverage with pytest-cov
+- Async API calls
+- Five-day forecast
+- Favourite cities
 
 ## License
 
-MIT License
+[MIT](LICENSE)
