@@ -6,17 +6,25 @@ import customtkinter as ctk
 
 from weather_app.database.weather_repository import WeatherRepository
 from weather_app.gui import theme
-from weather_app.gui.labels import city_label, fetched_at_label, temperature_label
+from weather_app.gui.i18n import DEFAULT_LANGUAGE, TEXTS, Language
+from weather_app.gui.labels import (
+    city_label,
+    city_query,
+    fetched_at_label,
+    temperature_label,
+)
 from weather_app.gui.sky_window import SkyWindow
 from weather_app.models.condition import Condition
 from weather_app.models.weather import Weather
-from weather_app.services.weather_service import WeatherService
+from weather_app.services.weather_service import WeatherError, WeatherService
 
 # 壁の色が決まっているデザインなので、OSのダークモードには追従しない
 ctk.set_appearance_mode("light")
 
 HISTORY_LIMIT = 30
 TITLE_WIDTH = 330
+TITLE_SIZES = (46, 34, 26)
+LANGUAGE_SETTING = "language"
 
 
 class WeatherApp(ctk.CTk):  # type: ignore[misc]
@@ -37,6 +45,9 @@ class WeatherApp(ctk.CTk):  # type: ignore[misc]
         self._executor = ThreadPoolExecutor(max_workers=1)
         self._current: Weather | None = None
         self._histories: list[Weather] = []
+        self._error: WeatherError | None = None
+        self._language = self._load_language()
+        self._texts = TEXTS[self._language]
         self._scale: float = ctk.ScalingTracker.get_widget_scaling(self)
 
         self.title("Python Weather App")
@@ -68,13 +79,13 @@ class WeatherApp(ctk.CTk):  # type: ignore[misc]
         self.entry = ctk.CTkEntry(
             search, width=226, height=54, border_width=0, corner_radius=4,
             fg_color=theme.FRAME, text_color=theme.INK,
-            placeholder_text="都市名を入力", placeholder_text_color=theme.PLACEHOLDER,
+            placeholder_text=self._texts.placeholder, placeholder_text_color=theme.PLACEHOLDER,
             font=self._font(17),
         )
         self.entry.pack(side="left", padx=(6, 0))
         self.entry.bind("<Return>", lambda _event: self._on_search_clicked())
         self.button = ctk.CTkButton(
-            search, text="検索", width=84, height=54, corner_radius=4,
+            search, text=self._texts.search, width=84, height=54, corner_radius=4,
             fg_color=theme.INK, hover_color=theme.INK_HOVER,
             text_color=theme.FRAME, text_color_disabled=theme.FRAME,
             font=self._font(17, bold=True), command=self._on_search_clicked,
@@ -85,7 +96,7 @@ class WeatherApp(ctk.CTk):  # type: ignore[misc]
         self.message_label.pack(anchor="w", pady=(8, 0))
 
         self.title_label = self._label(info, 46, bold=True, wraplength=TITLE_WIDTH)
-        self.title_label.configure(text="見たい空は\nどの街?")
+        self.title_label.configure(text=self._texts.welcome)
         self.title_label.pack(anchor="w", pady=(12, 0))
 
         temperature = ctk.CTkFrame(info, fg_color="transparent")
@@ -115,9 +126,22 @@ class WeatherApp(ctk.CTk):  # type: ignore[misc]
         """下: 検索履歴を小さな窓で並べる"""
         lower = ctk.CTkFrame(self, fg_color=theme.WALL_LOWER, corner_radius=0)
         lower.grid(row=1, column=0, columnspan=2, sticky="ew")
-        heading = self._label(lower, 17, bold=True)
-        heading.configure(text="これまでに見た窓")
-        heading.pack(anchor="w", padx=48, pady=(16, 6))
+        header = ctk.CTkFrame(lower, fg_color="transparent")
+        header.pack(fill="x", padx=(48, 32), pady=(12, 4))
+        self.history_heading = self._label(header, 17, bold=True)
+        self.history_heading.configure(text=self._texts.history)
+        self.history_heading.pack(side="left")
+
+        self.language_switch = ctk.CTkSegmentedButton(
+            header, values=[language.value for language in Language], height=28, corner_radius=4,
+            border_width=0, fg_color=theme.FRAME,
+            selected_color=theme.INK, selected_hover_color=theme.INK,
+            unselected_color=theme.FRAME, unselected_hover_color=theme.WALL,
+            font=self._font(13, bold=True), command=self._on_language_changed,
+        )
+        self.language_switch.set(self._language.value)
+        self.language_switch.pack(side="right")
+        self._color_language_switch()
 
         self.history_frame = ctk.CTkScrollableFrame(
             lower, orientation="horizontal", height=150, corner_radius=0,
@@ -138,15 +162,16 @@ class WeatherApp(ctk.CTk):  # type: ignore[misc]
         self._current = weather
         condition = Condition.from_description(weather.description)
         fahrenheit = Weather.celsius_to_fahrenheit(weather.temperature)
-        title = f"{city_label(weather.city)}は{condition}"
-
-        # 長い都市名は文字を小さくして、左側の幅に収める
-        size = 46 if len(title) <= 7 else 34 if len(title) <= 9 else 26
-        self.title_label.configure(text=title, font=self._font(size, bold=True))
+        title = self._texts.title.format(
+            city=city_label(weather.city, self._language),
+            condition=self._texts.conditions[condition],
+        )
+        self.title_label.configure(text=title, font=self._title_font(title))
         self.temperature_label.configure(text=temperature_label(weather.temperature))
         self.unit_label.configure(text="℃")
-        self.detail_label.configure(text=f"{temperature_label(fahrenheit)}℉   湿度 {weather.humidity}%")
-        self.fetched_label.configure(text=fetched_at_label(weather.fetched_at))
+        self.detail_label.configure(text=f"{temperature_label(fahrenheit)}℉   {self._texts.humidity} {weather.humidity}%")
+        self.fetched_label.configure(text=fetched_at_label(weather.fetched_at, self._language))
+        self._error = None
         self.message_label.configure(text="")
 
         self.sky_window.show(condition, weather.city)
@@ -159,7 +184,7 @@ class WeatherApp(ctk.CTk):  # type: ignore[misc]
 
         if not self._histories:
             empty = self._label(self.history_frame, 15)
-            empty.configure(text="検索した街の窓が、ここに並びます")
+            empty.configure(text=self._texts.history_empty)
             empty.pack(anchor="w", padx=12, pady=8)
             return
 
@@ -182,7 +207,7 @@ class WeatherApp(ctk.CTk):  # type: ignore[misc]
         temperature = self._label(caption, 15, bold=True)
         temperature.configure(text=f"{temperature_label(weather.temperature)}℃")
         temperature.pack(side="right")
-        name = city_label(weather.city)
+        name = city_label(weather.city, self._language)
         city = self._label(caption, 15, bold=True)
         city.configure(text=name if len(name) <= 10 else f"{name[:9]}…")
         city.pack(side="left")
@@ -204,12 +229,13 @@ class WeatherApp(ctk.CTk):  # type: ignore[misc]
 
         city = self.entry.get().strip()
         if not city:
-            self.message_label.configure(text="都市名を入力してください")
+            self.message_label.configure(text=self._texts.city_required)
             return
 
-        self.button.configure(state="disabled", text="検索中")
+        self.button.configure(state="disabled", text=self._texts.searching)
+        self._error = None
         self.message_label.configure(text="")
-        future = self._executor.submit(self.weather_service.fetch_weather, city)
+        future = self._executor.submit(self.weather_service.fetch_weather, city_query(city))
         self.after(50, self._wait_for_result, future)
 
     def _wait_for_result(self, future: Future[Weather]) -> None:
@@ -217,18 +243,58 @@ class WeatherApp(ctk.CTk):  # type: ignore[misc]
             self.after(50, self._wait_for_result, future)
             return
 
-        self.button.configure(state="normal", text="検索")
+        self.button.configure(state="normal", text=self._texts.search)
         try:
             result = future.result()
-        except RuntimeError as e:
+        except WeatherError as e:
             # いま映っている窓は残したまま、検索欄の下に理由を出す
-            self.message_label.configure(text=str(e))
+            self._show_error(e)
             return
 
         self.weather_repository.save_history(result)
         self._histories = self._load_histories()
         self.history_frame._parent_canvas.xview_moveto(0)
         self._show(result)
+
+    def _show_error(self, error: WeatherError) -> None:
+        self._error = error
+        text = self._texts.errors[error.kind].format(status=error.status)
+        self.message_label.configure(text=text)
+
+    # ----------------------------------------------------
+    # 表示言語
+    # ----------------------------------------------------
+    def _load_language(self) -> Language:
+        """前回選んだ言語を読み込む。まだ選んでいなければ英語"""
+        saved = self.weather_repository.get_setting(LANGUAGE_SETTING)
+        return Language(saved) if saved in list(Language) else DEFAULT_LANGUAGE
+
+    def _on_language_changed(self, value: str) -> None:
+        self._language = Language(value)
+        self._texts = TEXTS[self._language]
+        self.weather_repository.save_setting(LANGUAGE_SETTING, value)
+        self._color_language_switch()
+
+        self.entry.configure(placeholder_text=self._texts.placeholder)
+        searching = self.button.cget("state") == "disabled"
+        self.button.configure(text=self._texts.searching if searching else self._texts.search)
+        self.history_heading.configure(text=self._texts.history)
+
+        error = self._error
+        if self._current:
+            self._show(self._current)
+        else:
+            self.title_label.configure(text=self._texts.welcome)
+            self.message_label.configure(text="")
+            self._refresh_history()
+        if error:
+            self._show_error(error)
+
+    def _color_language_switch(self) -> None:
+        """選択中のボタンは背景が濃いので、文字を明るい色にする"""
+        for value, button in self.language_switch._buttons_dict.items():
+            selected = value == self._language.value
+            button.configure(text_color=theme.FRAME if selected else theme.INK)
 
     def destroy(self) -> None:
         self._executor.shutdown(wait=False, cancel_futures=True)
@@ -244,6 +310,14 @@ class WeatherApp(ctk.CTk):  # type: ignore[misc]
     @staticmethod
     def _font(size: int, bold: bool = False) -> ctk.CTkFont:
         return ctk.CTkFont(family=theme.FONT_FAMILY, size=size, weight="bold" if bold else "normal")
+
+    def _title_font(self, title: str) -> ctk.CTkFont:
+        """左側の幅に1行で収まる、いちばん大きい文字を選ぶ（収まらなければ最小の文字で折り返す）"""
+        for size in TITLE_SIZES:
+            font = self._font(size, bold=True)
+            if font.measure(title) <= TITLE_WIDTH:
+                break
+        return font
 
     def _label(self, master: tk.Misc, size: int, bold: bool = False, wraplength: int = 0) -> ctk.CTkLabel:
         return ctk.CTkLabel(

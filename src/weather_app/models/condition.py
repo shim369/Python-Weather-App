@@ -2,14 +2,14 @@ from enum import StrEnum
 
 
 class Condition(StrEnum):
-    """窓に描く天気の種類。値は画面に表示する日本語名"""
+    """窓に描く天気の種類。画面に表示する名前は gui/i18n.py にある"""
 
-    CLEAR = "晴れ"
-    CLOUDS = "くもり"
-    RAIN = "雨"
-    SNOW = "雪"
-    THUNDER = "雷雨"
-    FOG = "霧"
+    CLEAR = "clear"
+    CLOUDS = "clouds"
+    RAIN = "rain"
+    SNOW = "snow"
+    THUNDER = "thunder"
+    FOG = "fog"
 
     @classmethod
     def from_description(cls, description: str) -> Condition:
@@ -18,9 +18,9 @@ class Condition(StrEnum):
         履歴にも同じ説明文が保存されているため、DBの変更なしで過去分にも使えます。
 
         >>> Condition.from_description("light rain").value
-        '雨'
+        'rain'
         >>> Condition.from_description("few clouds").value
-        '晴れ'
+        'clear'
         """
         text = description.lower()
 
