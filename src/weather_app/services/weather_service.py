@@ -11,12 +11,13 @@ from weather_app.utils.logger import get_logger
 load_dotenv()
 logger = get_logger(__name__)
 
+API_URL = "https://api.openweathermap.org/data/2.5/weather"
+
 
 class WeatherService:
 
     def fetch_weather(self, city: str, current_time: datetime | None = None) -> Weather:
         try:
-            url = "https://api.openweathermap.org/data/2.5/weather?q={city_name}&units=metric&appid={API_key}"
             API_KEY = os.getenv("OPENWEATHER_API_KEY")
 
             if not API_KEY:
@@ -24,10 +25,10 @@ class WeatherService:
                     "APIキーが設定されていません。` .env ` ファイルを確認してください。"
                 )
 
-            url = url.format(
-                city_name=city, API_key=API_KEY
+            response = httpx.get(
+                API_URL,
+                params={"q": city, "units": "metric", "appid": API_KEY},
             )
-            response = httpx.get(url)
 
             response.raise_for_status()
 
@@ -48,7 +49,8 @@ class WeatherService:
 
         except httpx.HTTPStatusError as e:
             # ユーザーの入力ミス（404など）や一時的なAPIエラーは警告ログにする
-            logger.warning("APIステータスエラーが発生しました: %s", e)
+            # 例外の文字列はAPIキー入りのURLを含むため、ステータスコードだけを記録する
+            logger.warning("APIステータスエラーが発生しました: %s", e.response.status_code)
             raise RuntimeError(f"都市が見つからないか、APIエラーが発生しました。({e.response.status_code})") from e
 
         except httpx.RequestError as e:

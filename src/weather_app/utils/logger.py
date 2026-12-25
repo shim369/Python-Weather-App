@@ -21,6 +21,9 @@ def setup_logger() -> None:
         ]
     )
 
+    # httpxはINFOでリクエストURL（APIキーを含む）を出力するため、WARNING以上に絞る
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+
     get_logger(__name__).info("ロガーを初期化しました.")
 
 
