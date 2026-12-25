@@ -41,3 +41,12 @@ def test_save_and_get_history(db_repo: WeatherRepository) -> None:
     assert len(histories) == 1
     assert histories[0].city == "Osaka"
     assert histories[0].temperature == 28.0
+
+
+def test_save_and_get_setting(db_repo: WeatherRepository) -> None:
+    assert db_repo.get_setting("language") is None
+
+    db_repo.save_setting("language", "日本語")
+    db_repo.save_setting("language", "English")
+
+    assert db_repo.get_setting("language") == "English"

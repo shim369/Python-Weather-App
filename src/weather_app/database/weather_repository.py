@@ -25,10 +25,32 @@ class WeatherRepository:
         cur = conn.cursor()
         cur.execute(
             'CREATE TABLE IF NOT EXISTS weather_history(id INTEGER PRIMARY KEY AUTOINCREMENT, city TEXT, temperature REAL, description TEXT, humidity INTEGER, fetched_at TEXT)')
+        cur.execute('CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT)')
         conn.commit()
         # もし共有接続（テスト環境）なら閉じず、通常（本番環境）なら閉じる
         if not self._shared_conn:
             conn.close()
+
+    def get_setting(self, key: str) -> str | None:
+        try:
+            conn = self._get_connection()
+            row = conn.execute('SELECT value FROM settings WHERE key = ?', (key,)).fetchone()
+            if not self._shared_conn:
+                conn.close()
+            return row[0] if row else None
+        except sqlite3.Error as e:
+            logger.error("データベースエラーが発生しました: %s", e)
+            return None
+
+    def save_setting(self, key: str, value: str) -> None:
+        try:
+            conn = self._get_connection()
+            conn.execute('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', (key, value))
+            conn.commit()
+            if not self._shared_conn:
+                conn.close()
+        except sqlite3.Error as e:
+            logger.error("データベースエラーが発生しました: %s", e)
 
     def save_history(self, weather: Weather) -> None:
         try:
