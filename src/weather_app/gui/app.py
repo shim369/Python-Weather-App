@@ -59,6 +59,7 @@ class WeatherApp(ctk.CTk):  # type: ignore[misc]
         self._build_info()
         self._build_window()
         self._build_history()
+        self._build_language_switch()
 
         self._histories = self._load_histories()
         if self._histories:
@@ -119,29 +120,16 @@ class WeatherApp(ctk.CTk):  # type: ignore[misc]
         )
         self.sky_window.grid(
             row=0, column=1, sticky="nsew",
-            padx=(0, self._px(32)), pady=(self._px(40), self._px(28)),
+            padx=(0, self._px(32)), pady=(self._px(48), self._px(28)),
         )
 
     def _build_history(self) -> None:
         """下: 検索履歴を小さな窓で並べる"""
         lower = ctk.CTkFrame(self, fg_color=theme.WALL_LOWER, corner_radius=0)
         lower.grid(row=1, column=0, columnspan=2, sticky="ew")
-        header = ctk.CTkFrame(lower, fg_color="transparent")
-        header.pack(fill="x", padx=(48, 32), pady=(12, 4))
-        self.history_heading = self._label(header, 17, bold=True)
+        self.history_heading = self._label(lower, 17, bold=True)
         self.history_heading.configure(text=self._texts.history)
-        self.history_heading.pack(side="left")
-
-        self.language_switch = ctk.CTkSegmentedButton(
-            header, values=[language.value for language in Language], height=28, corner_radius=4,
-            border_width=0, fg_color=theme.FRAME,
-            selected_color=theme.INK, selected_hover_color=theme.INK,
-            unselected_color=theme.FRAME, unselected_hover_color=theme.WALL,
-            font=self._font(13, bold=True), command=self._on_language_changed,
-        )
-        self.language_switch.set(self._language.value)
-        self.language_switch.pack(side="right")
-        self._color_language_switch()
+        self.history_heading.pack(anchor="w", padx=48, pady=(16, 6))
 
         self.history_frame = ctk.CTkScrollableFrame(
             lower, orientation="horizontal", height=150, corner_radius=0,
@@ -149,6 +137,19 @@ class WeatherApp(ctk.CTk):  # type: ignore[misc]
             scrollbar_button_color=theme.SILL, scrollbar_button_hover_color=theme.INK,
         )
         self.history_frame.pack(fill="x", padx=(36, 0), pady=(0, 8))
+
+    def _build_language_switch(self) -> None:
+        """右上: 表示言語の切り替え。右端を窓枠にそろえる"""
+        self.language_switch = ctk.CTkSegmentedButton(
+            self, values=[language.value for language in Language], height=28, corner_radius=4,
+            border_width=0, fg_color=theme.FRAME,
+            selected_color=theme.INK, selected_hover_color=theme.INK,
+            unselected_color=theme.FRAME, unselected_hover_color=theme.WALL_LOWER,
+            font=self._font(13, bold=True), command=self._on_language_changed,
+        )
+        self.language_switch.set(self._language.value)
+        self.language_switch.place(relx=1.0, x=-48, y=10, anchor="ne")
+        self._color_language_switch()
 
     # ----------------------------------------------------
     # 表示の更新
