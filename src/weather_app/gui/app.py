@@ -52,7 +52,7 @@ class WeatherApp(ctk.CTk):  # type: ignore[misc]
 
         self.title("Python Weather App")
         self.geometry("1080x760")
-        self.minsize(900, 680)
+        self.minsize(900, 750)
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(0, weight=1)
 
