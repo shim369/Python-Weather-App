@@ -48,10 +48,10 @@ cd Python-Weather-App
 uv sync
 ```
 
-プロジェクトルートに `.env` ファイルを作成します。
+`.env.example` を `.env` にコピーし、`your_api_key` を自分のキーに書き換えます。
 
-```env
-OPENWEATHER_API_KEY=your_api_key
+```bash
+cp .env.example .env
 ```
 
 アプリを起動します。
